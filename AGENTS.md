@@ -153,6 +153,20 @@ Decided, don't reopen unless the owner asks:
 - `gh` in this clone sees two remotes; pass `-R Kaushik-Paul/Nuvio-Web` (or rely on
   `gh repo set-default`, already set here) so PRs don't target upstream.
 
+## Testing locally
+
+- `scripts/make-test-media.sh` makes `test-media/` (gitignored): an H.264/AAC MP4 and an MKV
+  with SRT and ASS subtitle tracks.
+- `node scripts/test-addon.mjs [port]` (default 8792) is a Stremio addon offering those files
+  as streams for any movie or episode, with CORS and Range. Add `http://127.0.0.1:8792` to the
+  addon list (UI, or the `localStorage` key above).
+- Serve a build with any static server, for example `python3 -m http.server <port>` inside
+  `upstream/dist`. A rebuild deletes and recreates `dist/`, so restart the server after one.
+- For automated clicks, headless Chrome (`/usr/bin/google-chrome`) with `puppeteer-core` in the
+  scratchpad works well. Orca's embedded browser can't screenshot a background tab.
+- Patches: CI (`checks`) applies every file in `patches/` to the latest upstream release on
+  each PR.
+
 ## Build facts (verified 2026-12-05 against release 1.5.5)
 
 - Node: `package.json` wants `^22.22.3 || ^24.15.0 || >=26.0`. Use the latest Node 24 LTS in CI.
@@ -183,8 +197,22 @@ Decided, don't reopen unless the owner asks:
 - Platform detection: `js/platform/index.js` (`Platform.isBrowser()`),
   `js/platform/adapters/browserAdapter.js`. Browser playback uses native `<video>`, hls.js and
   dash.js (`js/runtime/loadStreamingLibs.js`).
-- The UI is TV-first: `index.html` forces a 1920×1080 viewport with remote-style navigation
-  (mouse works). On a phone it renders as a shrunken TV UI.
+- The UI is TV-first, sized in fixed pixels for a 1920×1080 screen seen from across a room.
+  `index.html` forces a 1920×1080 viewport only on Tizen. On a laptop everything looks huge;
+  **browser zoom (Ctrl + minus, about 67%) fixes it** and Chrome remembers it per site. Tested
+  2026-12-06: at 67% the layout uses the extra space (about 7 posters per row instead of 3–4)
+  and nothing breaks. JavaScript can't set browser zoom; CSS `zoom` would be riskier with this
+  layout (lots of `vw`/`vh`).
+- **Mouse input:** upstream enables hover-to-focus and click-to-activate only on webOS (Magic
+  Remote), in `js/ui/navigation/focusEngine.js`. In browsers, clicks on stream cards and detail
+  buttons did nothing or hit the wrong action. Fixed by `patches/0001-browser-mouse-input.patch`
+  (also offered upstream later). Keyboard works too: arrows, Enter, Backspace/Escape.
+- Addon requests carry a custom `x-user-agent` header, so a Stremio addon must allow it in its
+  CORS preflight. AIOStreams does.
+- Guest mode ("Continue without account") goes through a profile picker, an Essential/Advanced
+  choice and a layout choice before the home screen. Default addons: Cinemeta and
+  OpenSubtitles v3. The installed addon list lives in `localStorage.installedAddonUrls` (a
+  profile-scoped envelope: `{"__profileScoped":true,"version":1,"profiles":{"1":[urls]}}`).
 - Routing never changes the URL (`history.pushState(state, "")`), so no SPA rewrite rules are
   needed on Pages.
 - Video goes straight from the stream URL (debrid, AIOStreams) to the browser. It never passes
@@ -264,8 +292,12 @@ Kept current by whoever finishes a step.
       (no `TMDB_API_KEY` yet; it's optional). First deploy on 2026-12-06: upstream 1.5.5, run
       in about 1 minute. https://nuvio-player.pages.dev answers 401 with the password page on
       every path without the cookie.
-- [ ] Owner tests the live site: password, QR sign-in, library and AIOStreams, a 1080p and a
-      4K stream, external subtitles. Record results here.
+- [x] Owner signed in on the live site (2026-12-06); library and AIOStreams load.
+- [x] Mouse clicks fixed by patch 0001.
+- [ ] Owner tests playback: a 1080p and a 4K stream, external subtitles. Record results here.
+- Note 2026-12-06: AIOStreams' AnimeTosho source fails everywhere ("Could not get
+  capabilities: fetch failed") because `feed.animetosho.org` no longer resolves (NXDOMAIN on
+  Cloudflare and Google DNS); AIOStreams marks AnimeTosho "ARCHIVED". Not our bug.
 - [ ] Embedded subtitle work (see Subtitles), as a patch in `patches/`, then offer it upstream.
 - [ ] Later, optional: phone-friendly viewport patch, DTS/TrueHD help.
 

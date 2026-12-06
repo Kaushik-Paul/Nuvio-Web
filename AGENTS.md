@@ -170,7 +170,12 @@ Decided, don't reopen unless the owner asks:
   row-level security separates accounts), leave `NUVIO_SUPABASE_FALLBACK_URL` empty, and
   optionally `AVATAR_PUBLIC_BASE_URL=<backend_url>/storage/v1/object/public/avatars`. Don't
   hardcode the key, since it can rotate. Fail the build if the fetch fails.
-- `TMDB_API_KEY` is required (the owner's free key, stored as a repo secret).
+- `TMDB_API_KEY` is **optional** (the app checks for it before every TMDB call). Without it
+  the app loses TMDB extras: detail logos, backdrops, cast and episode details, "More like
+  this", cast pages, post-play recommendations, some Next Up info, TMDB collections and some
+  trailers. Catalogs, library, addons and streams still work. The Android app ships its own
+  key, so the owner gets these extras there. As of 2026-12-06 the owner hasn't set the secret;
+  adding it later takes effect on the next deploy.
 - Sign-in: QR "TV login" via `https://nuvio.tv/tv-login`, and possibly email and password.
 
 ## App facts

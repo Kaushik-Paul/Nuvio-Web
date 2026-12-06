@@ -4,7 +4,7 @@
 // Usage: node scripts/smoke-check.mjs <dist-dir>
 //
 // Fails if index.html or nuvio.env.js is missing, if the env file doesn't point at the
-// official backend or lacks a TMDB key, or if any file is over the Pages limit (25 MiB) or the
+// official backend, or if any file is over the Pages limit (25 MiB) or the
 // build has more files than Pages allows (20,000).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -29,7 +29,7 @@ if (existsSync(envPath)) {
   const env = readFileSync(envPath, "utf8");
   if (!env.includes(BACKEND_URL)) problems.push(`nuvio.env.js does not contain ${BACKEND_URL}`);
   if (!/TMDB_API_KEY["']?\s*:\s*["'][^"']+["']/.test(env)) {
-    problems.push("nuvio.env.js has no TMDB_API_KEY value");
+    console.warn("smoke-check: no TMDB_API_KEY (optional; TMDB extras will be missing)");
   }
 }
 

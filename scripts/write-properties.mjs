@@ -7,7 +7,7 @@
 // - Starts from upstream's local.example.properties, so new keys get upstream's defaults.
 // - Fetches https://api.nuvio.tv/.well-known/nuvio on every run (the public key can rotate)
 //   and fails if the fetch fails or fields are missing.
-// - TMDB_API_KEY comes from the TMDB_API_KEY environment variable (CI), or else from the
+// - TMDB_API_KEY (optional) comes from the TMDB_API_KEY environment variable (CI), or else from the
 //   gitignored file local.secrets.properties in this repo's root (local builds).
 //
 // Everything written here ends up in public JavaScript (dist/nuvio.env.js). Never add real
@@ -52,7 +52,11 @@ const secretsPath = join(repoRoot, "local.secrets.properties");
 if (!tmdbKey && existsSync(secretsPath)) {
   tmdbKey = parseProperties(readFileSync(secretsPath, "utf8")).TMDB_API_KEY || "";
 }
-if (!tmdbKey) fail("TMDB_API_KEY is not set (env var, or local.secrets.properties)");
+if (!tmdbKey) {
+  // Optional: without it the app skips TMDB extras (logos, cast, episode details, "More like
+  // this"). Catalogs, library, addons and streams still work.
+  console.warn("write-properties: TMDB_API_KEY is not set; building without TMDB extras");
+}
 
 const overrides = {
   NUVIO_SUPABASE_URL: backendUrl,

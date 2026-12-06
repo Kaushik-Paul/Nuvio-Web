@@ -145,6 +145,10 @@ Decided, don't reopen unless the owner asks:
   `functions/` (the password wall), and uploads `upstream/dist`. It re-sets the
   `SITE_PASSWORD` Pages secret on every deploy. To apply a new password without a new
   release: run the workflow with `reason=upstream`.
+- `static/` holds our site icons (favicon and friends, made by `scripts/make-icons.sh` from
+  upstream's logo). The deploy workflow copies `static/` into `dist/` after the build. Upstream
+  links no favicon, so browsers fetch `/favicon.ico` by default. The password wall lets only
+  these icon paths through without the cookie (`PUBLIC_PATHS` in `functions/_middleware.js`).
 - The deploy workflow commits `DEPLOYED_TAG` to `deploy` as `github-actions[bot]`, so pull
   `deploy` before branching.
 - Tool pins: Node 24.23.0, wrangler 4.165.0, `actions/checkout` v7.0.1 and

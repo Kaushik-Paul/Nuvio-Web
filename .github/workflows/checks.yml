@@ -21,3 +21,20 @@ jobs:
         run: for f in scripts/*.mjs functions/*.js; do node --check "$f"; done
       - name: Run tests
         run: npm test
+      - name: Check patches apply to the latest upstream release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          patches=(patches/*.patch)
+          if [ ${#patches[@]} -eq 0 ]; then
+            echo "No patches."
+            exit 0
+          fi
+          tag=$(gh api repos/NuvioMedia/NuvioTVSmart/releases/latest --jq .tag_name)
+          git clone --quiet --depth 1 --branch "$tag" https://github.com/NuvioMedia/NuvioTVSmart.git "$RUNNER_TEMP/upstream"
+          for patch in "${patches[@]}"; do
+            echo "Applying $patch to $tag"
+            git -C "$RUNNER_TEMP/upstream" apply --whitespace=nowarn "$PWD/$patch"
+          done

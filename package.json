@@ -1,0 +1,10 @@
+{
+  "name": "nuvio-web-deploy",
+  "private": true,
+  "description": "Build and deploy pipeline for Nuvio in the browser. App code comes from NuvioMedia/NuvioTVSmart.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.mjs\""
+  }
+}

@@ -30,6 +30,16 @@ Decided, don't reopen unless the owner asks:
 - Sync uses the official Nuvio backend.
 - Nuvio's own scraper "plugins" stay off in the browser (upstream disables them there; Stremio
   addons are unaffected).
+- Pages project name: **`nuvio-player`** (https://nuvio-player.pages.dev). `nuvio-web` was
+  already taken by someone else.
+- **Password wall** (owner's choice, 2026-12-06, instead of Cloudflare Access): the site asks
+  for one password, checked **server-side** by a Pages Function middleware (a check only in the
+  page's JavaScript could be bypassed). On success it sets a long-lived HttpOnly cookie so each
+  device asks only once. The password is a GitHub secret `SITE_PASSWORD`, which the deploy
+  workflow copies into the Pages project as a secret. Changing it signs out every device.
+- **Embedded subtitles: option B′** (owner's choice, 2026-12-06): port the extractor into the
+  browser. The owner's debrid service is **TorBox** (through AIOStreams), so TorBox download
+  links must allow CORS + Range requests; test that first.
 
 ## Branches and repo layout
 
@@ -106,7 +116,7 @@ Decided, don't reopen unless the owner asks:
 
 - Secrets live only in GitHub repo secrets, typed by the owner at a prompt:
   `gh secret set CLOUDFLARE_API_TOKEN -R Kaushik-Paul/Nuvio-Web` (and `CLOUDFLARE_ACCOUNT_ID`,
-  `TMDB_API_KEY`). Never put them in code, commits, logs, PR text, chat or command lines.
+  `TMDB_API_KEY`, `SITE_PASSWORD`). Never put them in code, commits, logs, PR text, chat or command lines.
 - The Cloudflare token needs only **Account · Cloudflare Pages · Edit** (plus **Access: Apps
   and Policies · Edit** if Cloudflare Access is ever added).
 - `local.properties` and `nuvio.env.js` must never be committed.
@@ -188,24 +198,34 @@ the owner about this. Possible later help: AIOStreams filters, or upstream's DTS
      unless webOS/Tizen. The extractor is plain Node in `services/webos/src/bitmapSubtitles.js`
      (`getEmbeddedTextSubtitleWindow`, `getEmbeddedTextSubtitleTimeline`); it reads the MKV
      with HTTP Range requests.
-- Options (**the owner hasn't chosen yet**):
-  - **B′ (preferred if cheap):** port the extractor into the browser (Web Worker with `fetch` +
+- Options (**the owner chose B′**; B is the fallback if the stream host blocks CORS):
+  - **B′:** port the extractor into the browser (Web Worker with `fetch` +
     `Range`). Needs CORS + Range on the stream host.
   - **B:** a small Node companion on the laptop at `127.0.0.1` (laptop only; check Chrome's
     Local Network Access prompt).
   - **C:** the companion on a server (all devices, but may proxy video bandwidth).
-- **Check first** how much `buildTextWindow` downloads per window. If it uses Matroska Cues to
-  read only subtitle blocks (a few KB), B′ is best. If it reads whole clusters (60 MB/min at
-  1080p, 400+ MB/min for 4K remux), prefer B or C.
+- **How much the extractor downloads** (checked 2026-12-06 in release 1.5.5): it is
+  **cue-based**. Once per file it reads the first 2 MB (header and track list) and the Cues
+  index (usually a few hundred KB, capped at 8 MB). Then, for each subtitle line in a window,
+  it reads a 64 KB probe at that block's `CueRelativePosition` (`loadCuedBlockFrame`). Only cues
+  without a relative position fall back to reading the whole cluster (up to 20 MB,
+  `loadClusterFrames`). Files whose subtitle track has no cue points at all get no embedded
+  subtitles, even on webOS. The 64 KB probe is generous; a browser port can start smaller.
+- Browser port notes: the `Content-Range` response header is not readable cross-origin unless
+  the host exposes it, so get the file size from `Content-Length` (always readable) or a HEAD
+  request. The track list can come from the same header parse (`parseTracks`), replacing the
+  `/tracks` server call.
 
 ## Status and next steps
 
 Kept current by whoever finishes a step.
 
 - [x] `deploy` branch created as the default branch, with `AGENTS.md` and `CLAUDE.md`.
-- [ ] Disable upstream workflows in the fork (`gh workflow disable …`) and add a README section.
-- [ ] Ask the owner: subtitle option, Cloudflare Access (email login wall) yes or no, Pages
-      project name, and whether the TMDB key and Cloudflare token are ready.
+- [x] README with upstream credit, and a copy of the GPL-3.0 `LICENSE`.
+- [x] Upstream workflows: none are registered in the fork (`gh workflow list --all` is empty),
+      because `deploy` has no upstream workflow files. Nothing to disable.
+- [x] Ask the owner: subtitle option (B′), access control (own password wall, not Cloudflare
+      Access), Pages project name (`nuvio-player`).
 - [ ] Build the latest release locally with a generated `local.properties`, serve `dist/`,
       and test in a real browser: sign-in, sync (AIOStreams, library), 1080p and 4K streams
       (MP4 vs MKV), external subtitles, CORS errors. Record results here.
@@ -214,7 +234,8 @@ Kept current by whoever finishes a step.
       `deploy.local.sh`. GitHub disables scheduled workflows after 60 days without repo
       activity, so add a keepalive.
 - [ ] Embedded subtitle work (see Subtitles), as a patch in `patches/`, then offer it upstream.
-- [ ] Later, optional: phone-friendly viewport patch, DTS/TrueHD help, Cloudflare Access.
+- [ ] Password wall (Pages Function middleware, `SITE_PASSWORD` secret).
+- [ ] Later, optional: phone-friendly viewport patch, DTS/TrueHD help.
 
 ## References
 

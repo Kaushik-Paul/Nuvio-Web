@@ -1,0 +1,15 @@
+# Local deploy trigger: run by agents after a feature or fix is complete (see AGENTS.md).
+# Kept out of git so no merge or CI run can ever deploy.
+deploy.local.sh
+
+# Worktree of an upstream release tag, used to develop patches (see AGENTS.md).
+upstream/
+
+# Build config and output: may hold keys, never commit.
+local.properties
+nuvio.env.js
+dist/
+node_modules/
+
+# Local notes
+Handoff.md

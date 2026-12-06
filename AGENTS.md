@@ -260,8 +260,12 @@ Kept current by whoever finishes a step.
       `.github/workflows/checks.yml` (tests on PRs) and `deploy.local.sh`. A local build of
       1.5.5 with the generated config passes the smoke check.
 - [x] Password wall: `functions/_middleware.js` with tests (`npm test`).
-- [ ] Owner sets repo secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `TMDB_API_KEY`,
-      `SITE_PASSWORD`; then the first `./deploy.local.sh`.
+- [x] Owner set repo secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `SITE_PASSWORD`
+      (no `TMDB_API_KEY` yet; it's optional). First deploy on 2026-12-06: upstream 1.5.5, run
+      in about 1 minute. https://nuvio-player.pages.dev answers 401 with the password page on
+      every path without the cookie.
+- [ ] Owner tests the live site: password, QR sign-in, library and AIOStreams, a 1080p and a
+      4K stream, external subtitles. Record results here.
 - [ ] Embedded subtitle work (see Subtitles), as a patch in `patches/`, then offer it upstream.
 - [ ] Later, optional: phone-friendly viewport patch, DTS/TrueHD help.
 

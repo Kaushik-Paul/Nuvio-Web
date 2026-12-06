@@ -13,3 +13,6 @@ node_modules/
 
 # Local notes
 Handoff.md
+
+# Local-only secrets for local builds (TMDB_API_KEY=...). Never commit.
+local.secrets.properties

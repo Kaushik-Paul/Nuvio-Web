@@ -1,0 +1,253 @@
+# Builds Nuvio from the latest upstream release (plus our patches) and deploys it to Cloudflare
+# Pages. See AGENTS.md, "Deploying to Cloudflare Pages".
+#
+# Two triggers, nothing else (merging a PR never deploys):
+# 1. Manual release (deploy.local.sh -> workflow_dispatch, reason=release): builds with our
+#    files from the tip of `deploy`, deploys, and moves the `live` tag to that commit.
+# 2. Hourly schedule: if upstream published a release we haven't deployed, builds it with our
+#    files from the `live` commit (never the tip of `deploy`) and deploys.
+#
+# workflow_dispatch with reason=upstream rebuilds from `live` even if nothing changed (for
+# example after changing SITE_PASSWORD).
+name: deploy
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "release = deploy the tip of deploy and move the live tag; upstream = rebuild from the live tag"
+        type: choice
+        options: [release, upstream]
+        default: release
+      upstream_tag:
+        description: "Upstream release tag to build (empty = latest release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  PAGES_PROJECT: nuvio-player
+  SITE_URL: https://nuvio-player.pages.dev
+  UPSTREAM_REPO: NuvioMedia/NuvioTVSmart
+  NODE_VERSION: 24.23.0
+  WRANGLER_VERSION: 4.165.0
+  WRANGLER_SEND_METRICS: "false"
+  # GitHub disables scheduled workflows after 60 days without repo activity.
+  KEEPALIVE_DAYS: 45
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check out deploy (full history and tags)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: deploy
+          fetch-depth: 0
+          path: repo
+
+      - name: Decide what to build
+        id: plan
+        working-directory: repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REASON: ${{ inputs.reason }}
+          FORCED_TAG: ${{ inputs.upstream_tag }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$UPSTREAM_REPO/releases/latest" --jq .tag_name)
+          tag=${FORCED_TAG:-$latest}
+          if ! [[ "$tag" =~ ^[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::Unexpected upstream tag: $tag"
+            exit 1
+          fi
+          deployed=$(cat DEPLOYED_TAG 2>/dev/null || true)
+          go=true
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REASON" = release ]; then
+            mode=release
+            source=$(git rev-parse HEAD)
+          else
+            mode=upstream
+            if ! git rev-parse -q --verify 'refs/tags/live^{commit}' >/dev/null; then
+              echo "No live tag yet (no manual release so far). Nothing to do."
+              go=false
+              source=""
+            else
+              source=$(git rev-parse 'refs/tags/live^{commit}')
+              if [ "$EVENT" = schedule ] && [ "$tag" = "$deployed" ]; then
+                echo "Upstream $tag is already deployed. Nothing to do."
+                go=false
+              fi
+            fi
+          fi
+          echo "Mode: $mode. Upstream tag: $tag (deployed: ${deployed:-none}). Our files: ${source:-none}."
+          {
+            echo "go=$go"
+            echo "mode=$mode"
+            echo "tag=$tag"
+            echo "source=$source"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out our files and the upstream release
+        if: steps.plan.outputs.go == 'true'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          SOURCE: ${{ steps.plan.outputs.source }}
+        run: |
+          set -euo pipefail
+          git -C repo worktree add --detach ../ours "$SOURCE"
+          git clone --quiet --depth 1 --branch "$TAG" "https://github.com/$UPSTREAM_REPO.git" upstream
+          git -C upstream log --oneline -1
+
+      - name: Apply our patches
+        if: steps.plan.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          patches=(ours/patches/*.patch)
+          if [ ${#patches[@]} -eq 0 ]; then
+            echo "No patches."
+          fi
+          for patch in "${patches[@]}"; do
+            echo "Applying $patch"
+            git -C upstream apply --whitespace=nowarn "$PWD/$patch"
+          done
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.plan.outputs.go == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Write the build config
+        if: steps.plan.outputs.go == 'true'
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: node ours/scripts/write-properties.mjs upstream
+
+      - name: Build
+        if: steps.plan.outputs.go == 'true'
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+
+      - name: Smoke check
+        if: steps.plan.outputs.go == 'true'
+        run: node ours/scripts/smoke-check.mjs upstream/dist
+
+      - name: Deploy to Cloudflare Pages
+        if: steps.plan.outputs.go == 'true'
+        # Run from our files so wrangler picks up functions/ (the password wall).
+        working-directory: ours
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SOURCE: ${{ steps.plan.outputs.source }}
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SITE_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repo secret $name is not set."
+              exit 1
+            fi
+          done
+          wrangler() { npx --yes "wrangler@$WRANGLER_VERSION" "$@"; }
+
+          # Create the Direct Upload project once. Never connect it to Git.
+          if ! out=$(wrangler pages project create "$PAGES_PROJECT" --production-branch main 2>&1); then
+            if grep -qi "already exists" <<<"$out"; then
+              echo "Pages project $PAGES_PROJECT already exists."
+            else
+              echo "$out"
+              exit 1
+            fi
+          fi
+
+          # Sent on stdin, never on the command line.
+          printf '%s' "$SITE_PASSWORD" | wrangler pages secret put SITE_PASSWORD --project-name "$PAGES_PROJECT"
+
+          wrangler pages deploy ../upstream/dist \
+            --project-name "$PAGES_PROJECT" \
+            --branch main \
+            --commit-hash "$SOURCE" \
+            --commit-message "Nuvio $TAG" \
+            --commit-dirty=true
+
+      - name: Check the live site
+        if: steps.plan.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          # Without a cookie the site must answer with the password page.
+          for attempt in $(seq 1 12); do
+            status=$(curl -s -o page.html -w '%{http_code}' "$SITE_URL/" || true)
+            if [ "$status" = 401 ] && grep -q 'type="password"' page.html; then
+              echo "Live site shows the password page."
+              exit 0
+            fi
+            echo "Attempt $attempt: HTTP $status, waiting..."
+            sleep 10
+          done
+          echo "::error::$SITE_URL did not show the password page."
+          exit 1
+
+      - name: Record the deployed release
+        if: steps.plan.outputs.go == 'true'
+        working-directory: repo
+        env:
+          MODE: ${{ steps.plan.outputs.mode }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SOURCE: ${{ steps.plan.outputs.source }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "$MODE" = release ]; then
+            git tag -f live "$SOURCE"
+            git push -f origin refs/tags/live
+          fi
+          if [ "$(cat DEPLOYED_TAG 2>/dev/null || true)" != "$TAG" ]; then
+            for _ in 1 2 3; do
+              git fetch -q origin deploy
+              git reset -q --hard origin/deploy
+              echo "$TAG" > DEPLOYED_TAG
+              git add DEPLOYED_TAG
+              git commit -qm "chore: deployed Nuvio $TAG"
+              if git push -q origin HEAD:deploy; then exit 0; fi
+              sleep 5
+            done
+            echo "::error::Could not push DEPLOYED_TAG."
+            exit 1
+          fi
+
+      - name: Keepalive
+        if: github.event_name == 'schedule'
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          git fetch -q origin deploy
+          last=$(git log -1 --format=%ct origin/deploy)
+          age_days=$(( ($(date +%s) - last) / 86400 ))
+          if [ "$age_days" -lt "$KEEPALIVE_DAYS" ]; then
+            echo "Last commit on deploy is $age_days days old. No keepalive needed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git reset -q --hard origin/deploy
+          git commit -q --allow-empty -m "chore: keepalive so the scheduled deploy check stays enabled"
+          git push -q origin HEAD:deploy

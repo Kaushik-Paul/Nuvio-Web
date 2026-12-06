@@ -1,0 +1,72 @@
+# Enable mouse hover-to-focus and click-to-activate in desktop browsers.
+# Upstream turns pointer input on only for the LG webOS Magic Remote
+# (js/ui/navigation/focusEngine.js), so in a browser clicks on stream cards,
+# detail buttons and most lists did nothing. Also updates one test mock that
+# runs as "browser" and lacked body.classList.add. Candidate for upstream.
+
+diff --git a/js/ui/navigation/focusEngine.js b/js/ui/navigation/focusEngine.js
+index 2d112ad3..c6368f12 100644
+--- a/js/ui/navigation/focusEngine.js
++++ b/js/ui/navigation/focusEngine.js
+@@ -2,6 +2,12 @@ import { Router } from "./routerState.js";
+ import { focusWithoutScroll } from "./focusWithoutScroll.js";
+ import { Platform } from "../../platform/index.js";
+ 
++// The webOS Magic Remote and desktop browsers both have a real pointer, so both get
++// hover-to-focus and click-to-activate.
++function hasPointerInput() {
++  return Platform.isWebOS() || Platform.isBrowser();
++}
++
+ // Hold detection must use when the key was pressed/released, not when a busy main thread got to the
+ // event: a late keyup would otherwise turn a short OK press into a long press (Android uses key events too).
+ function keyEventTime(event) {
+@@ -79,7 +85,7 @@ export const FocusEngine = {
+     window.addEventListener("blur", this.boundResetActiveKeys);
+     document.addEventListener("visibilitychange", this.boundResetActiveKeysWhenHidden);
+     document.addEventListener("webkitvisibilitychange", this.boundResetActiveKeysWhenHidden);
+-    if (Platform.isWebOS()) {
++    if (hasPointerInput()) {
+       document.addEventListener("mousemove", this.boundHandlePointerMove, true);
+       document.addEventListener("pointermove", this.boundHandlePointerMove, true);
+       document.addEventListener("click", this.boundHandlePointerClick, true);
+@@ -302,7 +308,7 @@ export const FocusEngine = {
+   },
+ 
+   handlePointerMove(event) {
+-    if (!Platform.isWebOS()) {
++    if (!hasPointerInput()) {
+       return;
+     }
+     this.pendingPointerMoveEvent = event;
+@@ -323,7 +329,7 @@ export const FocusEngine = {
+   },
+ 
+   processPointerMove(event) {
+-    if (!Platform.isWebOS()) {
++    if (!hasPointerInput()) {
+       return;
+     }
+     const currentScreen = Router.getCurrentScreen();
+@@ -353,7 +359,7 @@ export const FocusEngine = {
+   },
+ 
+   handlePointerClick(event) {
+-    if (!Platform.isWebOS()) {
++    if (!hasPointerInput()) {
+       return;
+     }
+     const target = this.getPointerFocusable(event);
+diff --git a/js/ui/navigation/focusEngineBlurReset.test.mjs b/js/ui/navigation/focusEngineBlurReset.test.mjs
+index 06722809..ce37fcec 100644
+--- a/js/ui/navigation/focusEngineBlurReset.test.mjs
++++ b/js/ui/navigation/focusEngineBlurReset.test.mjs
+@@ -20,7 +20,7 @@ const documentMock = {
+   webkitHidden: false,
+   visibilityState: "visible",
+   activeElement: null,
+-  body: { classList: { contains: () => false } },
++  body: { classList: { contains: () => false, add() {} } },
+   documentElement: { classList: { add() {} } },
+   addEventListener: record(docListeners),
+   contains: () => true

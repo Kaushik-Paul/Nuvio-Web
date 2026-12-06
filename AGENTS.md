@@ -133,6 +133,26 @@ Decided, don't reopen unless the owner asks:
 - The owner's other projects sit next to this one in `/home/kaushik/Kaushik/Projects/`. Don't
   touch them.
 
+## How the pipeline works
+
+- `scripts/write-properties.mjs <upstream-dir>` writes `<upstream-dir>/local.properties`:
+  upstream's example values, plus the backend URL and public key from the discovery endpoint,
+  plus `TMDB_API_KEY` from the env var (CI) or the gitignored `local.secrets.properties`
+  (local builds; one line `TMDB_API_KEY=...`, created by the owner).
+- Local build for testing: `git worktree add upstream <tag>`, run the script, then in
+  `upstream/`: `npm ci --ignore-scripts && npm run build`, and serve `upstream/dist`.
+- `.github/workflows/deploy.yml` runs wrangler **from our files' folder**, so it picks up
+  `functions/` (the password wall), and uploads `upstream/dist`. It re-sets the
+  `SITE_PASSWORD` Pages secret on every deploy. To apply a new password without a new
+  release: run the workflow with `reason=upstream`.
+- The deploy workflow commits `DEPLOYED_TAG` to `deploy` as `github-actions[bot]`, so pull
+  `deploy` before branching.
+- Tool pins: Node 24.23.0, wrangler 4.165.0, `actions/checkout` v7.0.1 and
+  `actions/setup-node` v7.1.0 by SHA. Lint workflows with
+  `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7`.
+- `gh` in this clone sees two remotes; pass `-R Kaushik-Paul/Nuvio-Web` (or rely on
+  `gh repo set-default`, already set here) so PRs don't target upstream.
+
 ## Build facts (verified 2026-12-05 against release 1.5.5)
 
 - Node: `package.json` wants `^22.22.3 || ^24.15.0 || >=26.0`. Use the latest Node 24 LTS in CI.
@@ -229,12 +249,15 @@ Kept current by whoever finishes a step.
 - [ ] Build the latest release locally with a generated `local.properties`, serve `dist/`,
       and test in a real browser: sign-in, sync (AIOStreams, library), 1080p and 4K streams
       (MP4 vs MKV), external subtitles, CORS errors. Record results here.
-- [ ] Deploy workflow (two triggers above), `live` tag, smoke check (`dist/index.html` and
-      `dist/nuvio.env.js` exist, backend URL present, no file over 25 MiB), and
-      `deploy.local.sh`. GitHub disables scheduled workflows after 60 days without repo
-      activity, so add a keepalive.
+- [x] Deploy pipeline: `scripts/write-properties.mjs` (build config from the discovery
+      endpoint), `scripts/smoke-check.mjs`, `.github/workflows/deploy.yml` (two triggers,
+      `live` tag, `DEPLOYED_TAG` file, keepalive commit after 45 quiet days),
+      `.github/workflows/checks.yml` (tests on PRs) and `deploy.local.sh`. A local build of
+      1.5.5 with the generated config passes the smoke check.
+- [x] Password wall: `functions/_middleware.js` with tests (`npm test`).
+- [ ] Owner sets repo secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `TMDB_API_KEY`,
+      `SITE_PASSWORD`; then the first `./deploy.local.sh`.
 - [ ] Embedded subtitle work (see Subtitles), as a patch in `patches/`, then offer it upstream.
-- [ ] Password wall (Pages Function middleware, `SITE_PASSWORD` secret).
 - [ ] Later, optional: phone-friendly viewport patch, DTS/TrueHD help.
 
 ## References

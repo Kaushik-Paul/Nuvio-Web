@@ -144,6 +144,10 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run build
 
+      - name: Add our static files (site icons)
+        if: steps.plan.outputs.go == 'true'
+        run: cp -r ours/static/. upstream/dist/
+
       - name: Smoke check
         if: steps.plan.outputs.go == 'true'
         run: node ours/scripts/smoke-check.mjs upstream/dist

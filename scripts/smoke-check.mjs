@@ -20,7 +20,7 @@ if (!distDir) {
 }
 
 const problems = [];
-for (const name of ["index.html", "nuvio.env.js", "app.bundle.js"]) {
+for (const name of ["index.html", "nuvio.env.js", "app.bundle.js", "favicon.ico"]) {
   if (!existsSync(join(distDir, name))) problems.push(`missing ${name}`);
 }
 

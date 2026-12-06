@@ -67,3 +67,18 @@ test("changing the password signs every device out", async () => {
   });
   assert.equal(response.status, 401);
 });
+
+test("site icons are public, other files are not", async () => {
+  for (const path of ["/favicon.ico", "/apple-touch-icon.png", "/icon-192.png"]) {
+    const response = await call(new Request(`https://site.test${path}`));
+    assert.equal(response.status, 200, path);
+  }
+  const response = await call(new Request("https://site.test/favicon.ico.bak"));
+  assert.equal(response.status, 401);
+});
+
+test("the password page links the icons", async () => {
+  const html = await (await call(new Request("https://site.test/"))).text();
+  assert.match(html, /rel="icon" href="\/favicon.ico"/);
+  assert.match(html, /rel="apple-touch-icon"/);
+});

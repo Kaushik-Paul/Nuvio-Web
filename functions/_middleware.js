@@ -13,6 +13,15 @@ const LOGIN_PATH = "/__gate";
 // Browsers cap cookie lifetime at 400 days.
 const COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 const FAILED_LOGIN_DELAY_MS = 1000;
+// Site icons (from static/) are public, so the password page and the browser tab show them
+// before sign-in. They hold nothing private.
+const PUBLIC_PATHS = new Set([
+  "/favicon.ico",
+  "/favicon-32.png",
+  "/apple-touch-icon.png",
+  "/icon-192.png",
+  "/icon-512.png"
+]);
 
 const encoder = new TextEncoder();
 
@@ -56,6 +65,9 @@ function gatePage(message, status) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Nuvio</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
   :root { color-scheme: dark; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center;
@@ -97,8 +109,10 @@ export async function onRequest(context) {
     });
   }
 
-  const token = await gateToken(password);
   const url = new URL(request.url);
+  if (PUBLIC_PATHS.has(url.pathname)) return next();
+
+  const token = await gateToken(password);
 
   if (url.pathname === LOGIN_PATH) {
     if (request.method !== "POST") return Response.redirect(new URL("/", url).toString(), 303);

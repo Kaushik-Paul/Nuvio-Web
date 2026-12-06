@@ -16,3 +16,6 @@ Handoff.md
 
 # Local-only secrets for local builds (TMDB_API_KEY=...). Never commit.
 local.secrets.properties
+
+# Generated test videos (scripts/make-test-media.sh).
+test-media/

@@ -12,8 +12,8 @@ All app code comes from **[NuvioMedia/NuvioTVSmart](https://github.com/NuvioMedi
 the Nuvio app for Samsung and LG TVs, which also runs in a browser. Thanks to the Nuvio team.
 
 This fork adds only a build and deploy pipeline, a few small patches (in `patches/`) and docs.
-Like upstream, it is licensed under the **GNU GPL v3.0**. See
-[upstream's LICENSE](https://github.com/NuvioMedia/NuvioTVSmart/blob/main/LICENSE).
+Like upstream, it is licensed under the **GNU GPL v3.0**: see [LICENSE](LICENSE), a copy of
+[upstream's](https://github.com/NuvioMedia/NuvioTVSmart/blob/main/LICENSE).
 
 ## How this repo is laid out
 
